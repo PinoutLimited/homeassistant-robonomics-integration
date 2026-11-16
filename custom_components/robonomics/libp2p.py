@@ -18,6 +18,7 @@ from .const import (
     LIBP2P_MULTIADDRESS,
     TELEMETRY_SENDER,
 )
+from .command_guard import CommandGuard, Rejected
 from .utils import verify_sign, create_notification
 from .manage_users import UserManager
 
@@ -34,6 +35,7 @@ class LibP2P:
     def __init__(self, hass: HomeAssistant):
         self.hass: HomeAssistant = hass
         self.libp2p_proxy = Libp2pProxyAPI(LIBP2P_WS_SERVER, self._set_peer_id)
+        self._guard = CommandGuard()
 
     async def connect_to_websocket(self):
         # await self.libp2p_proxy.set_relay(LIBP2P_RELAY_ADDRESSES[0])
@@ -63,31 +65,18 @@ class LibP2P:
         await self.libp2p_proxy.unsubscribe_from_all_protocols()
 
     async def _run_command(self, received_data: tp.Union[str, dict]) -> None:
-        if isinstance(received_data, str):
-            try:
-                data = json.loads(received_data)
-            except Exception as e:
-                decrypted_data = self.hass.data[DOMAIN][ROBONOMICS].decrypt_message(
-                    received_data
-                )
-                data = json.loads(decrypted_data)
-        else:
-            data = received_data
-        if "sender" in data:
-            decrypted_data = self.hass.data[DOMAIN][ROBONOMICS].decrypt_message(
-                data["data"], data["sender"]
-            )
-            data = json.loads(decrypted_data)
-        message_entity_id = data["params"]["entity_id"]
-        params = data["params"].copy()
-        del params["entity_id"]
-        if params == {}:
-            params = None
+        robonomics = self.hass.data[DOMAIN][ROBONOMICS]
+        try:
+            message = json.loads(received_data) if isinstance(received_data, str) else received_data
+            command = self._guard.check(message, robonomics.devices_list, robonomics.decrypt_message)
+        except (Rejected, ValueError) as e:
+            _LOGGER.warning(f"Rejected libp2p command: {e}")
+            return
         await self.hass.services.async_call(
-            domain=data["platform"],
-            service=data["name"],
-            service_data=params,
-            target={"entity_id": message_entity_id},
+            domain=command.platform,
+            service=command.name,
+            service_data=command.params,
+            target={"entity_id": command.entity_id},
         )
 
     async def _send_token(self, data: tp.Union[str, dict]) -> None:

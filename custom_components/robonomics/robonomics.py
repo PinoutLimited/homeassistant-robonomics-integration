@@ -174,7 +174,8 @@ async def _run_launch_command(
         return None
     _LOGGER.debug(f"Got from launch: {encrypted_command}")
     if "platform" in encrypted_command:
-        message = literal_eval(encrypted_command)
+        _LOGGER.warning(f"Rejected plaintext launch command from {sender_address}")
+        return None
     else:
         kp_sender = Keypair(
             ss58_address=sender_address, crypto_type=KeypairType.ED25519

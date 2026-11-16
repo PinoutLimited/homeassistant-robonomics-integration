@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import random
+import secrets
 import shutil
 import socket
 import string
@@ -56,7 +57,11 @@ def encrypt_message(
     :return: encrypted message
     """
 
-    encrypted = sender_keypair.encrypt_message(message, recipient_public_key)
+    # substrate-interface evaluates its default nonce once per process, so every box would
+    # share one nonce (a many-time pad: telemetry readable without keys). Always pass a fresh one.
+    encrypted = sender_keypair.encrypt_message(
+        message, recipient_public_key, nonce=secrets.token_bytes(24)
+    )
     return f"0x{encrypted.hex()}"
 
 def check_if_address_is_ed(address: str) -> bool:
