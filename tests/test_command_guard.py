@@ -80,8 +80,8 @@ class CommandGuardTest(unittest.TestCase):
         self.assertEqual(len(nonces), 20)
 
 
-    def test_app_v2_command_from_js_is_accepted(self):
-        """Wire format produced by packages/smarthome sealCommand (robonomics-apps)."""
+    def test_v2_command_in_the_app_wire_format_is_accepted(self):
+        """Same body shape as packages/home sealCommand; the JS->Python path itself is proven by the stand e2e."""
         msg = call(ALICE, body(nonce="0x" + "ab" * 12))
         self.assertEqual(self.guard.check(msg, DEVICES, open_box).entity_id, "light.kitchen")
 
