@@ -96,8 +96,13 @@ class LibP2P:
             )
 
     async def _handle_libp2p_errors(self, data: tp.Union[str, dict]) -> None:
-        # _LOGGER.debug(f"Libp2p feedback: {data}")
-        if data["feedback"] != "ok" and data["feedback"] not in NON_TRACKED_ERRORS:
+        # pyproxy awaits this callback inside its receive loop: an exception here drops the
+        # websocket and every message that arrives while it reconnects, /call included.
+        feedback = data.get("feedback") if isinstance(data, dict) else None
+        if feedback is None:
+            _LOGGER.debug(f"Libp2p feedback without a status: {data}")
+            return
+        if feedback != "ok" and feedback not in NON_TRACKED_ERRORS:
             if is_hassio(self.hass):
                 proxy_service = "add-on"
             else:

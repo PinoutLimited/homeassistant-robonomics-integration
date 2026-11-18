@@ -103,7 +103,8 @@ class HassStatesHelper:
             "model": device.model,
             "via_device": device.via_device_id,
             "connections": list(device.connections.copy()),
-            "suggested_area": device.suggested_area,
+            # DeviceEntry.suggested_area is deprecated: every read logs a warning with a stack walk.
+            "suggested_area": None,
             "area_id": device.area_id,
         }
         return device_info

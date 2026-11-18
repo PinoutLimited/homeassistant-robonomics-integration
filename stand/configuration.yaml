@@ -1,0 +1,9 @@
+homeassistant:
+  name: Robonomics stand
+http:
+  server_port: 8125
+api:
+recorder:
+  purge_keep_days: 1
+logger:
+  default: warning
