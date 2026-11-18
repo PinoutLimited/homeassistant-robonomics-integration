@@ -1,0 +1,36 @@
+{
+ "mnemonic": "bottom drive obey lake curtain smoke basket hold race lonely fit walk",
+ "device_mnemonic": "legal winner thank year wave sausage worth useful legal winner thank yellow",
+ "address": "4DNhfCUWDh5LG2GkFHPDdZfejMoSezRnF3tRfvudqLzn2HAs",
+ "seed_hex": "0xfac7959dbfe72f052e5a0c3c8d6530f202b02fd8f9f5ca3580ec8deb7797479e",
+ "account_seed_hex": "0xfac7959dbfe72f052e5a0c3c8d6530f202b02fd8f9f5ca3580ec8deb7797479e",
+ "payload": "{\"twin_id\": 7, \"entities\": {\"light.lamp\": \"on\"}}",
+ "for_devices": "{\"4DNhfCUWDh5LG2GkFHPDdZfejMoSezRnF3tRfvudqLzn2HAs\": \"0x000102030405060708090a0b0c0d0e0f1011121314151617a4a0e69d6816a182b49b8fff359103a9c6d5b4a6b9b9dce7a42b8996dab2c6ef972da5e675044bc8bd6b5b0a51e5ef0d249a847ddf6ab1571b03704b651425480dd5965d151f79829674ba1c484b52d89703644690d586ec2549759c636df7\", \"4Eyj9NvT8hPBtszHK14VJTxULq8mFC41hY3ndXbJdW7heo3G\": \"0x0102030405060708090a0b0c0d0e0f10111213141516171831fbe850a4b3ba0550fbaab897bdf8f49fa08958498af508c045e0303d4ed08eb25518b2f957ba19e10ca3a64e2197a08a9b09ad8efe723bf5f7172e51ac2cedb81b8ee27b191eebf6a7b14b18e00b88b184d1ee04f2ee52ae81aca2ad8a88\", \"data\": \"0x02030405060708090a0b0c0d0e0f10111213141516171819cd9c8a327d500b2e56cf5854e86112cea301d7052e3c06b9ae0626dc9a3644a567ac6a05d8d29ed4ca1245e94efa097885677448f974c9cc486426cf7b765e57\"}",
+ "box_device_to_controller": "0x030405060708090a0b0c0d0e0f101112131415161718191a6f1fd5dedf4ff5846549ed1c28562c3e333f9f7c58",
+ "qm": "QmdVrwQ5cjMFZTgSuATGN5DmcrGySyoatHcmGdSTVyJrtS",
+ "qm_bytes": "0xe13b5bd6ecbea4d00f5e8569357d24bb976787078563d6d23efadee825ed0033",
+ "qm_back": "QmdVrwQ5cjMFZTgSuATGN5DmcrGySyoatHcmGdSTVyJrtS",
+ "web3_auth_sr25519": [
+  "sub-4Do6h3zbQtr3nYLETbSQPK5pmYyjzoqy6E8yy1vATg4N24aL",
+  "0x6ed266cbcb766763e1e8a3c7fe9cca58e1255abb3ab0a9d7ba1603c7171c0b108ef4c96fa76eeac2db5438dad19b0e70403b38fd10ed33fd5ba216e8a755818a"
+ ],
+ "backup": {
+  "encoded": "Mkz3/wbDypO2IF7/fY/t1Avv6LQ0B/+LM5CMbnnr6LEAAAIAAQAAAAgAAAD4WFpF2j2xHnJlIRQL5NbS6gf4X1M9A6co2v/T8MfbQg8YMA/5LTpKRmHKp+6AFZjqNTSQVxUB55GNDdNd+M+/FRQ/KHkcn7/z9sE9Cz99JUNbNwff3Du9cxq6lCzF7sNCZTyk0TiWPZNKBYCD7HWGy1ESR0swen7RZaRBZzOJUBqbKH6GOaNoWJehKYd7jt+5RetTPKp8UIg3JvXM",
+  "encoding": {
+   "content": [
+    "pkcs8",
+    "ed25519"
+   ],
+   "type": [
+    "scrypt",
+    "xsalsa20-poly1305"
+   ],
+   "version": "3"
+  },
+  "address": "4DNhfCUWDh5LG2GkFHPDdZfejMoSezRnF3tRfvudqLzn2HAs",
+  "meta": {
+   "name": "controller"
+  }
+ },
+ "backup_password": "correct horse"
+}

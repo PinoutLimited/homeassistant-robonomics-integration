@@ -1,12 +1,12 @@
 import typing as tp
 import ipfshttpclient2
 
-from robonomicsinterface import RWS, Account
-from substrateinterface import KeypairType
-from substrateinterface.utils.ss58 import is_valid_ss58_address
+from robonomicsinterface import Keypair, RobonomicsClient, is_valid_address
+from robonomicsinterface.bip39 import mnemonic_to_mini_secret
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util.ssl import client_context
 
 from ..exceptions import (
     CantConnectToIPFS,
@@ -60,8 +60,7 @@ class ConfigValidator:
         if config_seed.startswith("0x"):
             return config_seed
         if " " in config_seed:
-            acc = Account(config_seed, crypto_type=KeypairType.ED25519)
-            return f"0x{acc.keypair.private_key.hex()}"
+            return f"0x{mnemonic_to_mini_secret(config_seed).hex()}"
         else:
             return f"0x{config_seed}"
 
@@ -93,26 +92,29 @@ class ConfigValidator:
             return False
 
 
+    def _client(self) -> RobonomicsClient:
+        if self.data[CONF_NETWORK] == CONF_KUSAMA:
+            return RobonomicsClient(self._get_network_ws(), genesis_hash=None, ssl=client_context())
+        return RobonomicsClient(self._get_network_ws(), ssl=client_context())
+
     async def _has_sub_owner_subscription(self) -> bool:
-        rws = RWS(Account(remote_ws = self._get_network_ws()))
-        return await self.hass.async_add_executor_job(rws.get_ledger, self.data[CONF_SUB_OWNER_ADDRESS])
+        async with self._client() as client:
+            return await client.rws.ledger(self.data[CONF_SUB_OWNER_ADDRESS]) is not None
 
+    async def _is_sub_admin_in_subscription(self) -> bool:
+        controller = Keypair.from_secret(self.data[CONF_ADMIN_SEED]).address
+        async with self._client() as client:
+            return controller in await client.rws.devices(self.data[CONF_SUB_OWNER_ADDRESS])
 
-    async def _is_sub_admin_in_subscription(self) -> None:
-        rws = RWS(Account(self.data[CONF_ADMIN_SEED], crypto_type=KeypairType.ED25519, remote_ws = self._get_network_ws()))
-        return await self.hass.async_add_executor_job(rws.is_in_sub, self.data[CONF_SUB_OWNER_ADDRESS])
-
-
-    def _is_valid_sub_admin_seed(self) -> None:
+    def _is_valid_sub_admin_seed(self) -> bool:
         try:
-            Account(self.data[CONF_ADMIN_SEED])
+            Keypair.from_secret(self.data[CONF_ADMIN_SEED])
             return True
-        except Exception as e:
+        except Exception:
             return False
 
-
-    def _is_valid_sub_owner_address(self) -> None:
-        return is_valid_ss58_address(self.data[CONF_SUB_OWNER_ADDRESS], valid_ss58_format=32)
+    def _is_valid_sub_owner_address(self) -> bool:
+        return is_valid_address(self.data[CONF_SUB_OWNER_ADDRESS])
 
     def _get_network_ws(self) -> str:
         if self.data[CONF_NETWORK] == CONF_KUSAMA:

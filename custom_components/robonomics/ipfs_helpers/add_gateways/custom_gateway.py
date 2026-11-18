@@ -9,7 +9,7 @@ import logging
 from aiofile import AIOFile
 
 import aioipfs
-from robonomicsinterface.utils import web_3_auth
+from robonomicsinterface import Keypair
 
 from homeassistant.core import HomeAssistant
 
@@ -20,6 +20,7 @@ from ...const import (
     CONF_IPFS_GATEWAY_PORT,
     DOMAIN,
 )
+from ...utils import web_3_auth
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ class CustomGateway:
     @asynccontextmanager
     async def _create_client(self):
         if self.seed:
-            usr, pwd = web_3_auth(self.seed)
+            usr, pwd = web_3_auth(Keypair.from_secret(self.seed))
             async with aioipfs.AsyncIPFS(maddr=f"/dns4/{self.url}/tcp/{self.port}/https", auth=aioipfs.BasicAuth(usr, pwd)) as client:
                 yield client
         else:

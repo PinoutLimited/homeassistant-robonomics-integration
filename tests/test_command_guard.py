@@ -1,7 +1,7 @@
 import json
 
 import unittest
-from substrateinterface import Keypair, KeypairType
+from robonomicsinterface import Keypair
 
 from conftest import load
 
@@ -12,21 +12,21 @@ NOW = 1_800_000_000
 
 
 def kp(phrase=None):
-    return Keypair.create_from_mnemonic(phrase or Keypair.generate_mnemonic(), crypto_type=KeypairType.ED25519, ss58_format=32)
+    return Keypair.from_mnemonic(phrase or Keypair.generate_mnemonic())
 
 
 CTRL, ALICE, MALLORY = kp(), kp(), kp()
-DEVICES = [ALICE.ss58_address]
+DEVICES = [ALICE.address]
 
 
 def open_box(hex_data: str, sender: str) -> str:
-    pk = Keypair(ss58_address=sender, crypto_type=KeypairType.ED25519).public_key
+    pk = Keypair.from_address(sender).public_key
     return utils.decrypt_message(hex_data, pk, CTRL).decode()
 
 
 def call(sender_kp, body, claimed=None):
     data = utils.encrypt_message(json.dumps(body), sender_kp, CTRL.public_key)
-    return {"sender": claimed or sender_kp.ss58_address, "data": data}
+    return {"sender": claimed or sender_kp.address, "data": data}
 
 
 def body(**kw):
@@ -41,7 +41,7 @@ class CommandGuardTest(unittest.TestCase):
 
     def test_accepts_v2_from_a_listed_device(self):
         c = self.guard.check(call(ALICE, body()), DEVICES, open_box)
-        self.assertEqual((c.sender, c.platform, c.name, c.entity_id, c.params), (ALICE.ss58_address, "light", "turn_on", "light.kitchen", {"brightness": 200}))
+        self.assertEqual((c.sender, c.platform, c.name, c.entity_id, c.params), (ALICE.address, "light", "turn_on", "light.kitchen", {"brightness": 200}))
 
 
     def test_rejects_plaintext_json(self):
@@ -56,7 +56,7 @@ class CommandGuardTest(unittest.TestCase):
 
     def test_rejects_impersonation_of_a_listed_device(self):
         with self.assertRaisesRegex(guard_mod.Rejected, "does not open"):
-            self.guard.check(call(MALLORY, body(), claimed=ALICE.ss58_address), DEVICES, open_box)
+            self.guard.check(call(MALLORY, body(), claimed=ALICE.address), DEVICES, open_box)
 
 
     def test_rejects_replay(self):

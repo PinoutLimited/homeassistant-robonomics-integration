@@ -210,7 +210,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     hass.data[DOMAIN][TELEMETRY_SENDER] = Telemetry(hass)
     hass.data[DOMAIN][TELEMETRY_SENDER].setup(hass.data[DOMAIN][CONF_SENDING_TIMEOUT])
-    controller_account = hass.data[DOMAIN][ROBONOMICS].controller_account
+    controller_keypair = hass.data[DOMAIN][ROBONOMICS].controller_keypair
 
     hass.data[DOMAIN][CONTROLLER_ADDRESS] = hass.data[DOMAIN][
         ROBONOMICS
@@ -352,7 +352,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if TWIN_ID not in hass.data[DOMAIN]:
             _LOGGER.debug("There is no twin id. Looking for one...")
             await get_or_create_twin_id(hass)
-        await save_video(hass, target, path, duration, controller_account)
+        await save_video(hass, target, path, duration, controller_keypair)
 
     hass.services.async_register(DOMAIN, SAVE_VIDEO_SERVICE, handle_save_video)
 
@@ -405,7 +405,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.data[DOMAIN][LIBP2P].close_connection()
     if LIBP2P_UNSUB in hass.data[DOMAIN]:
         hass.data[DOMAIN][LIBP2P_UNSUB]()
-    hass.data[DOMAIN][ROBONOMICS].subscriber.cancel()
+    await hass.data[DOMAIN][ROBONOMICS].close()
     await IPFSLocalUtils(hass).delete_folder(IPFS_CONFIG_PATH)
     hass.data.pop(DOMAIN)
     await asyncio.gather(

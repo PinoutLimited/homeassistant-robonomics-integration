@@ -16,12 +16,9 @@ from datetime import datetime, timedelta
 import time
 
 import ipfshttpclient2
-from crustinterface import Mainnet
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.hassio import is_hassio
 from pinatapy import PinataPy
-from robonomicsinterface.utils import web_3_auth
-from substrateinterface import KeypairType
 
 from .const import (
     CONF_ADMIN_SEED,
@@ -350,6 +347,15 @@ def _upload_to_crust(
     :return: result of the extrinsic
     """
 
+    try:
+        # Crust storage orders need crust-interface-patara, which is built on substrate-interface;
+        # it is not a requirement of this integration any more, so the order is placed only
+        # where that package is installed by hand.
+        from crustinterface import Mainnet
+        from substrateinterface import KeypairType
+    except ImportError:
+        _LOGGER.debug("crust-interface-patara is not installed: the file is not stored in Crust")
+        return None
     seed: str = hass.data[DOMAIN][CONF_ADMIN_SEED]
     try:
         mainnet = Mainnet(seed=seed, crypto_type=KeypairType.ED25519)
