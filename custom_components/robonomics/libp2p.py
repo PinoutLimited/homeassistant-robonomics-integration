@@ -36,6 +36,7 @@ class LibP2P:
         self.hass: HomeAssistant = hass
         self.libp2p_proxy = Libp2pProxyAPI(LIBP2P_WS_SERVER, self._set_peer_id)
         self._guard = CommandGuard()
+        self._resubscribing = False
 
     async def connect_to_websocket(self):
         # await self.libp2p_proxy.set_relay(LIBP2P_RELAY_ADDRESSES[0])
@@ -50,6 +51,16 @@ class LibP2P:
         )
 
     async def send_states_to_websocket(self, data: str):
+        # pyproxy stops listening for good when the proxy closes the socket cleanly (an add-on
+        # restart), while sends keep working on fresh sockets: the home looks alive but no
+        # command arrives. Telemetry runs every few seconds, so resubscribe here.
+        if not self.libp2p_proxy.ws_client.is_listening and not self._resubscribing:
+            _LOGGER.warning("libp2p proxy listener is down, subscribing again")
+            self._resubscribing = True
+            try:
+                await self.connect_to_websocket()
+            finally:
+                self._resubscribing = False
         if self.libp2p_proxy.is_connected():
             await self.libp2p_proxy.send_msg_to_libp2p(
                 data, LIBP2P_SEND_STATES_PROTOCOL, save_data=True
