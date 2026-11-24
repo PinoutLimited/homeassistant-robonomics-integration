@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import shutil
+import zlib
 from collections.abc import Callable
 
 from pinatapy import PinataPy
@@ -29,10 +30,14 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.typing import ConfigType
 
 _LOGGER = logging.getLogger(__name__)
-LIBP2P_SEND_INTERVAL = timedelta(seconds=5)
+LIBP2P_SEND_INTERVAL = timedelta(seconds=1)
+# A full snapshot is what the proxy keeps for phones that connect later and what clients
+# without /update/delta live on, so it still goes out, only this often.
+LIBP2P_FULL_EVERY_S = 30
 
 from .const import (
     CONF_ADMIN_SEED,
@@ -277,11 +282,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data[DOMAIN][HANDLE_TIME_CHANGE] = handle_time_changed_callback
 
-    # Every state change used to build, serialize and encrypt a snapshot of the whole home on
-    # the event loop; a home with ~400 entities changing twice a second kept the loop busy for
-    # most of every second. A change now only marks the snapshot stale; the timer below sends
-    # at most one snapshot per LIBP2P_SEND_INTERVAL, and the heavy part runs in the executor.
+    # A state change only records which entity changed; the timer sends those entities on
+    # /update/delta within a second, compressed, and the whole home on /update every
+    # LIBP2P_FULL_EVERY_S. Building and encrypting runs in the executor, off the event loop.
     libp2p_stale = asyncio.Event()
+    libp2p_changed: set[str] = set()
+    libp2p_stream = {"epoch": os.urandom(4).hex(), "seq": 0, "last_full": 0.0}
 
     @callback
     def libp2p_state_changed(event: Event[EventStateChangedData]):
@@ -289,22 +295,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         new_state = event.data["new_state"]
         if old_state is None or new_state is None or old_state.state == new_state.state:
             return
+        libp2p_changed.add(new_state.entity_id)
         libp2p_stale.set()
 
     hass.data[DOMAIN][HANDLE_LIBP2P_STATE_CHANGED] = libp2p_state_changed
 
     @callback
     def libp2p_time_changed(event):
-        if libp2p_stale.is_set() and not lock.locked():
+        if lock.locked():
+            return
+        due = hass.loop.time() - libp2p_stream["last_full"] >= LIBP2P_FULL_EVERY_S
+        if libp2p_stale.is_set() and due:
             hass.async_create_task(libp2p_send_states())
+        elif libp2p_changed:
+            hass.async_create_task(libp2p_send_changes())
+
+    def libp2p_next_seq() -> dict:
+        libp2p_stream["seq"] += 1
+        return {"epoch": libp2p_stream["epoch"], "seq": libp2p_stream["seq"]}
 
     async def libp2p_send_states():
         async with lock:
             libp2p_stale.clear()
+            libp2p_changed.clear()
+            libp2p_stream["last_full"] = hass.loop.time()
             if LIBP2P not in hass.data.get(DOMAIN, {}):
                 return
             try:
                 states = await HassStatesHelper(hass).get_states(with_history=False)
+                states["areas"] = {area.id: area.name for area in ar.async_get(hass).async_list_areas()}
+                states.update(libp2p_next_seq())
                 robonomics = hass.data[DOMAIN][ROBONOMICS]
                 msg = await hass.async_add_executor_job(
                     lambda: robonomics.encrypt_for_devices(json.dumps(states))
@@ -312,6 +332,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 await hass.data[DOMAIN][LIBP2P].send_states_to_websocket(msg)
             except Exception as e:
                 _LOGGER.error(f"Exception in sending libp2p states: {e}")
+
+    async def libp2p_send_changes():
+        async with lock:
+            changed = list(libp2p_changed)
+            libp2p_changed.clear()
+            if LIBP2P not in hass.data.get(DOMAIN, {}):
+                return
+            try:
+                entities = HassStatesHelper(hass).get_entities(changed)
+                if not entities:
+                    return
+                body = {"v": 3, "entities": entities, **libp2p_next_seq()}
+                robonomics = hass.data[DOMAIN][ROBONOMICS]
+                msg = await hass.async_add_executor_job(
+                    lambda: robonomics.encrypt_for_devices(zlib.compress(json.dumps(body).encode(), 6))
+                )
+                await hass.data[DOMAIN][LIBP2P].send_changes_to_websocket(msg)
+            except Exception as e:
+                _LOGGER.error(f"Exception in sending libp2p changes: {e}")
 
     hass.data[DOMAIN][HANDLE_TIME_CHANGE_LIBP2P] = libp2p_time_changed
 

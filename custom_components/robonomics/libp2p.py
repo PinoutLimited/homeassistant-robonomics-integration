@@ -11,6 +11,7 @@ from .const import (
     PEER_ID_LOCAL,
     LIBP2P_LISTEN_COMMANDS_PROTOCOL,
     LIBP2P_SEND_STATES_PROTOCOL,
+    LIBP2P_SEND_CHANGES_PROTOCOL,
     LIBP2P_LISTEN_TOKEN_REQUEST_PROTOCOL,
     LIBP2P_SEND_TOKEN_PROTOCOL,
     ROBONOMICS,
@@ -29,7 +30,9 @@ _LOGGER = logging.getLogger(__name__)
 
 LIBP2P_LISTEN_FEEDBACK_PROTOCOL = "/feedback"
 
-NON_TRACKED_ERRORS = ["The operation was aborted", "protocol selection failed"]
+# Matched case-insensitively as substrings: the proxy reports e.g. "Protocol selection failed -
+# could not negotiate /update/delta" for every phone too old to take changes.
+NON_TRACKED_ERRORS = ["the operation was aborted", "protocol selection failed"]
 
 class LibP2P:
     def __init__(self, hass: HomeAssistant):
@@ -64,6 +67,12 @@ class LibP2P:
         if self.libp2p_proxy.is_connected():
             await self.libp2p_proxy.send_msg_to_libp2p(
                 data, LIBP2P_SEND_STATES_PROTOCOL, save_data=True
+            )
+
+    async def send_changes_to_websocket(self, data: str):
+        if self.libp2p_proxy.is_connected():
+            await self.libp2p_proxy.send_msg_to_libp2p(
+                data, LIBP2P_SEND_CHANGES_PROTOCOL, save_data=False
             )
 
     async def send_token_to_libp2p(self, data: tp.Dict[str, str]) -> None:
@@ -113,7 +122,7 @@ class LibP2P:
         if feedback is None:
             _LOGGER.debug(f"Libp2p feedback without a status: {data}")
             return
-        if feedback != "ok" and feedback not in NON_TRACKED_ERRORS:
+        if feedback != "ok" and not any(e in str(feedback).lower() for e in NON_TRACKED_ERRORS):
             if is_hassio(self.hass):
                 proxy_service = "add-on"
             else:

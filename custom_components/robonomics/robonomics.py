@@ -202,7 +202,7 @@ class Robonomics:
         await self.unsubscribe()
         await self.client.close()
 
-    def encrypt_for_devices(self, data: str | dict, devices: list[str] | None = None) -> str:
+    def encrypt_for_devices(self, data: str | dict | bytes, devices: list[str] | None = None) -> str:
         devices = list(self.devices_list if devices is None else devices)
         if self.controller_address not in devices:
             devices.append(self.controller_address)

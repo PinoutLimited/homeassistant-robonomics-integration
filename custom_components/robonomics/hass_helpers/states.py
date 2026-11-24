@@ -37,6 +37,18 @@ class HassStatesHelper:
                 self._entities_data[entity_id] = entity_info
         return self._format_final_data()
 
+    def get_entities(self, entity_ids: list[str]) -> dict:
+        """The current state of just these entities, in the snapshot's per-entity format."""
+        registry = er.async_get(self._hass)
+        entities = {}
+        for entity_id in entity_ids:
+            if not registry.async_is_registered(entity_id):
+                continue  # the full snapshot lists registry entities only
+            entity_state = self._hass.states.get(entity_id)
+            if entity_state is not None:
+                entities[entity_id] = self._create_entity_info(entity_state)
+        return entities
+
     def _create_entity_info(self, entity_state: State) -> dict:
         units = str(entity_state.attributes.get("unit_of_measurement", "None"))
         attributes = self._get_attributes(entity_state)

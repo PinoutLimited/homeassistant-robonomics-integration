@@ -86,7 +86,7 @@ def decrypt_message(
     )
 
 
-def encrypt_for_devices(data: tp.Union[str, dict], sender_kp: Keypair, devices: tp.List[str]) -> str:
+def encrypt_for_devices(data: tp.Union[str, dict, bytes], sender_kp: Keypair, devices: tp.List[str]) -> str:
     """Encrypt data for random generated private key, then encrypt this key for device from the list.
 
     :param data: Data to encrypt
@@ -107,7 +107,8 @@ def encrypt_for_devices(data: tp.Union[str, dict], sender_kp: Keypair, devices: 
                 _LOGGER.warning(
                     f"Faild to encrypt key for: {device} with error: {e}. Check your RWS devices, you may have SR25519 address in devices."
                 )
-        encrypted_keys["data"] = encrypt_message(str(data), sender_kp, random_kp.public_key)
+        payload = data if isinstance(data, bytes) else str(data)
+        encrypted_keys["data"] = encrypt_message(payload, sender_kp, random_kp.public_key)
         return json.dumps(encrypted_keys)
     except Exception as e:
         _LOGGER.error(f"Exception in encrypt for devices: {e}")
