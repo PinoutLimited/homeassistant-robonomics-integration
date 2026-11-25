@@ -324,6 +324,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 states = await HassStatesHelper(hass).get_states(with_history=False)
                 states["areas"] = {area.id: area.name for area in ar.async_get(hass).async_list_areas()}
+                states["registry"] = HassStatesHelper(hass).get_registry_meta(states["entities"].keys())
                 states.update(libp2p_next_seq())
                 robonomics = hass.data[DOMAIN][ROBONOMICS]
                 msg = await hass.async_add_executor_job(
