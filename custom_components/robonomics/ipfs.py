@@ -299,7 +299,7 @@ async def _delete_ipfs_telemetry_files_if_needed(hass: HomeAssistant):
         if num_files_to_delete > 0:
             for i in range(num_files_to_delete):
                 filename = files[i]
-                await IPFSLocalUtils(hass).remove_pin(f"{IPFS_TELEMETRY_PATH}/{filename}")
+                await IPFSLocalUtils(hass).remove_pin(path=f"{IPFS_TELEMETRY_PATH}/{filename}")
                 _LOGGER.debug(f"Deleted old telemetry {filename}")
         hass.data[DOMAIN][IPFS_STATUS] = "OK"
         hass.states.async_set(
