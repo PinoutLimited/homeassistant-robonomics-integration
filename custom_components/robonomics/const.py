@@ -83,7 +83,7 @@ RWS_DAYS_LEFT_NOTIFY = 5
 TIME_CHANGE_COUNT = "time_change_count"
 MAX_NUMBER_OF_REQUESTS = 4
 SECONDS_IN_DAY = 24 * 60 * 60
-IPFS_MAX_FILE_NUMBER = 700
+IPFS_MAX_FILE_NUMBER = 60  # one telemetry snapshot per day is kept, so 60 days
 
 EXCLUDE_FROM_BACKUP = [
     "__pycache__/*",
