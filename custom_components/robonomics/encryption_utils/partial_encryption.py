@@ -1,4 +1,4 @@
-from substrateinterface import Keypair
+from robonomicsinterface import Keypair
 from homeassistant.core import HomeAssistant
 import typing as tp
 import logging

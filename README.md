@@ -36,7 +36,7 @@ Open it and press `Download this repository with HACS` in the end of the page.
 
 1.2) Manually
 
-Clone the [repository](https://github.com/airalab/homeassistant-robonomics-integration) and copy `custom_components` folder to your Home Assistant config
+Clone the [repository](https://github.com/PinoutLimited/homeassistant-robonomics-integration) and copy `custom_components` folder to your Home Assistant config
 
 **2. Restart HA to load the integration into HA.**
 

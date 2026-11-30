@@ -1,0 +1,18 @@
+{
+ "encoded": "Mkz3/wbDypO2IF7/fY/t1Avv6LQ0B/+LM5CMbnnr6LEAAAIAAQAAAAgAAAD4WFpF2j2xHnJlIRQL5NbS6gf4X1M9A6co2v/T8MfbQg8YMA/5LTpKRmHKp+6AFZjqNTSQVxUB55GNDdNd+M+/FRQ/KHkcn7/z9sE9Cz99JUNbNwff3Du9cxq6lCzF7sNCZTyk0TiWPZNKBYCD7HWGy1ESR0swen7RZaRBZzOJUBqbKH6GOaNoWJehKYd7jt+5RetTPKp8UIg3JvXM",
+ "encoding": {
+  "content": [
+   "pkcs8",
+   "ed25519"
+  ],
+  "type": [
+   "scrypt",
+   "xsalsa20-poly1305"
+  ],
+  "version": "3"
+ },
+ "address": "4DNhfCUWDh5LG2GkFHPDdZfejMoSezRnF3tRfvudqLzn2HAs",
+ "meta": {
+  "name": "controller"
+ }
+}

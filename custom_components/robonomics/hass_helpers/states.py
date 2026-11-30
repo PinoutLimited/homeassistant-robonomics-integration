@@ -37,6 +37,44 @@ class HassStatesHelper:
                 self._entities_data[entity_id] = entity_info
         return self._format_final_data()
 
+    def get_entities(self, entity_ids: list[str]) -> dict:
+        """The current state of just these entities, in the snapshot's per-entity format."""
+        registry = er.async_get(self._hass)
+        entities = {}
+        for entity_id in entity_ids:
+            if not registry.async_is_registered(entity_id):
+                continue  # the full snapshot lists registry entities only
+            entity_state = self._hass.states.get(entity_id)
+            if entity_state is not None:
+                entities[entity_id] = self._create_entity_info(entity_state)
+        return entities
+
+    def get_registry_meta(self, entity_ids) -> dict:
+        """What the registry says about how to show each entity: only fields that are set.
+
+        c: entity_category (config/diagnostic), h: hidden, p: platform, a: area set on the entity
+        itself (it overrides the device's), s: the entity belongs to a service, not a device.
+        """
+        entities = er.async_get(self._hass)
+        devices = dr.async_get(self._hass)
+        meta = {}
+        for entity_id in entity_ids:
+            entry = entities.async_get(entity_id)
+            if entry is None:
+                continue
+            m = {"p": entry.platform}
+            if entry.entity_category is not None:
+                m["c"] = str(entry.entity_category.value)
+            if entry.hidden_by is not None:
+                m["h"] = 1
+            if entry.area_id is not None:
+                m["a"] = entry.area_id
+            device = devices.async_get(entry.device_id) if entry.device_id else None
+            if device is not None and device.entry_type is not None:
+                m["s"] = 1
+            meta[entity_id] = m
+        return meta
+
     def _create_entity_info(self, entity_state: State) -> dict:
         units = str(entity_state.attributes.get("unit_of_measurement", "None"))
         attributes = self._get_attributes(entity_state)
@@ -103,7 +141,8 @@ class HassStatesHelper:
             "model": device.model,
             "via_device": device.via_device_id,
             "connections": list(device.connections.copy()),
-            "suggested_area": device.suggested_area,
+            # DeviceEntry.suggested_area is deprecated: every read logs a warning with a stack walk.
+            "suggested_area": None,
             "area_id": device.area_id,
         }
         return device_info

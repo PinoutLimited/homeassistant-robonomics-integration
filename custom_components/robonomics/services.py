@@ -11,8 +11,7 @@ from pathlib import Path
 from homeassistant.components.camera.const import DOMAIN as CAMERA_DOMAIN
 from homeassistant.components.camera.const import SERVICE_RECORD
 from homeassistant.core import HomeAssistant, ServiceCall
-from robonomicsinterface import Account
-from substrateinterface import Keypair, KeypairType
+from robonomicsinterface import Keypair
 
 from .const import (
     DOMAIN,
@@ -32,7 +31,7 @@ async def save_video(
     target: tp.Dict[str, str],
     path: str,
     duration: int,
-    sub_admin_acc: Account,
+    admin_keypair: Keypair,
 ) -> None:
     """Record a video with given duration, save it in IPFS and Digital Twin
 
@@ -40,7 +39,7 @@ async def save_video(
     :param target: What should this service use as targeted areas, devices or entities. Usually it's camera entity ID.
     :param path: Path to save the video (must be also in configuration.yaml)
     :param duration: Duration of the recording in seconds
-    :param sub_admin_acc: Controller account address
+    :param admin_keypair: Controller keypair
     """
 
     if path[-1] == "/":
@@ -63,7 +62,6 @@ async def save_video(
             break
     if os.path.isfile(f"{path}/{filename}"):
         _LOGGER.debug(f"Start encrypt video {filename}")
-        admin_keypair: Keypair = sub_admin_acc.keypair
         video_data = await FileSystemUtils(hass).read_file_data(f"{path}/{filename}", "rb")
         encrypted_data = encrypt_message(
             video_data, admin_keypair, admin_keypair.public_key

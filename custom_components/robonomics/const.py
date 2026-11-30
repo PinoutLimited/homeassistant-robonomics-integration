@@ -83,7 +83,7 @@ RWS_DAYS_LEFT_NOTIFY = 5
 TIME_CHANGE_COUNT = "time_change_count"
 MAX_NUMBER_OF_REQUESTS = 4
 SECONDS_IN_DAY = 24 * 60 * 60
-IPFS_MAX_FILE_NUMBER = 700
+IPFS_MAX_FILE_NUMBER = 60  # one telemetry snapshot per day is kept, so 60 days
 
 EXCLUDE_FROM_BACKUP = [
     "__pycache__/*",
@@ -125,6 +125,7 @@ HANDLE_LIBP2P_STATE_CHANGED = "libp2p_state_changed"
 LIBP2P_WS_SERVER = "ws://127.0.0.1:8888"
 LIBP2P_LISTEN_COMMANDS_PROTOCOL = "/call"
 LIBP2P_SEND_STATES_PROTOCOL = "/update"
+LIBP2P_SEND_CHANGES_PROTOCOL = "/update/delta"
 LIBP2P_LISTEN_TOKEN_REQUEST_PROTOCOL = "/token_request"
 LIBP2P_SEND_TOKEN_PROTOCOL = "/token_response"
 

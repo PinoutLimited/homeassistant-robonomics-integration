@@ -65,8 +65,6 @@ class LocalGateway:
         await client.files.cp(f"/ipfs/{ipfs_hash}", filepath)
 
     async def _remove(self, filepath: str, client: aioipfs.AsyncIPFS) -> None:
-        is_dir = await IPFSLocalUtils(self.hass).ipfs_path_is_dir(filepath, client=client)
-        await client.files.rm(filepath, recursive=is_dir)
-        _LOGGER.debug("File %s was unpinned", filepath)
+        await IPFSLocalUtils(self.hass).remove_pin(path=filepath, client=client)
 
 

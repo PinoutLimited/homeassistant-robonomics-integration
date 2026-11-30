@@ -12,8 +12,7 @@ import time
 import typing as tp
 
 import aioipfs
-from robonomicsinterface import Account
-from substrateinterface import Keypair, KeypairType
+from robonomicsinterface import Keypair
 
 from homeassistant.components.persistent_notification import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.core import HomeAssistant
@@ -53,44 +52,41 @@ def encrypt_message(
     :param sender_keypair: Sender account Keypair
     :param recipient_public_key: Recipient public key
 
-    :return: encrypted message
+    :return: encrypted message, 0x hex of a NaCl box with a fresh random nonce in front
     """
 
-    encrypted = sender_keypair.encrypt_message(message, recipient_public_key)
-    return f"0x{encrypted.hex()}"
+    return f"0x{sender_keypair.encrypt_message(message, recipient_public_key).hex()}"
+
 
 def check_if_address_is_ed(address: str) -> bool:
+    """An SR25519 public key is usually not a valid ED25519 point, so a box to it fails."""
     try:
-        test_kp = Keypair.create_from_mnemonic(Keypair.generate_mnemonic(), crypto_type=KeypairType.ED25519)
-        receiver_kp = Keypair(
-                    ss58_address=address, crypto_type=KeypairType.ED25519
-                )
-        encrypt_message("test", test_kp, receiver_kp.public_key)
+        recipient = Keypair.from_address(address)
+        Keypair.from_mnemonic(Keypair.generate_mnemonic()).encrypt_message("test", recipient.public_key)
         return True
-    except Exception as e:
+    except Exception:
         _LOGGER.warning(f"Address {address} is not ED25519 type")
         return False
 
+
 def decrypt_message(
     encrypted_message: str, sender_public_key: bytes, recipient_keypair: Keypair
-) -> str:
-    """Decrypt message with recepient private key and sender puplic key
+) -> bytes:
+    """Decrypt message with recipient private key and sender public key
 
-    :param encrypted_message: Message to decrypt
+    :param encrypted_message: Message to decrypt, hex with or without 0x
     :param sender_public_key: Sender public key
-    :param recipient_keypair: Recepient account keypair
+    :param recipient_keypair: Recipient account keypair
 
     :return: Decrypted message
     """
 
-    if encrypted_message[:2] == "0x":
-        encrypted_message = encrypted_message[2:]
-    bytes_encrypted = bytes.fromhex(encrypted_message)
-
-    return recipient_keypair.decrypt_message(bytes_encrypted, sender_public_key)
+    return recipient_keypair.decrypt_message(
+        bytes.fromhex(encrypted_message.removeprefix("0x")), sender_public_key
+    )
 
 
-def encrypt_for_devices(data: str, sender_kp: Keypair, devices: tp.List[str]) -> str:
+def encrypt_for_devices(data: tp.Union[str, dict, bytes], sender_kp: Keypair, devices: tp.List[str]) -> str:
     """Encrypt data for random generated private key, then encrypt this key for device from the list.
 
     :param data: Data to encrypt
@@ -101,28 +97,19 @@ def encrypt_for_devices(data: str, sender_kp: Keypair, devices: tp.List[str]) ->
     """
     try:
         random_seed = Keypair.generate_mnemonic()
-        random_acc = Account(random_seed, crypto_type=KeypairType.ED25519)
-        encrypted_data = encrypt_message(
-            str(data), sender_kp, random_acc.keypair.public_key
-        )
+        random_kp = Keypair.from_mnemonic(random_seed)
         encrypted_keys = {}
-        # _LOGGER.debug(f"Encrypt states for following devices: {devices}")
         for device in devices:
             try:
-                receiver_kp = Keypair(
-                    ss58_address=device, crypto_type=KeypairType.ED25519
-                )
-                encrypted_key = encrypt_message(
-                    random_seed, sender_kp, receiver_kp.public_key
-                )
-                encrypted_keys[device] = encrypted_key
+                receiver = Keypair.from_address(device)
+                encrypted_keys[device] = encrypt_message(random_seed, sender_kp, receiver.public_key)
             except Exception as e:
                 _LOGGER.warning(
                     f"Faild to encrypt key for: {device} with error: {e}. Check your RWS devices, you may have SR25519 address in devices."
                 )
-        encrypted_keys["data"] = encrypted_data
-        data_final = json.dumps(encrypted_keys)
-        return data_final
+        payload = data if isinstance(data, bytes) else str(data)
+        encrypted_keys["data"] = encrypt_message(payload, sender_kp, random_kp.public_key)
+        return json.dumps(encrypted_keys)
     except Exception as e:
         _LOGGER.error(f"Exception in encrypt for devices: {e}")
 
@@ -139,26 +126,53 @@ def decrypt_message_devices(
     :return: Decrypted message
     """
     try:
-        _LOGGER.debug(f"Start decrypt for device {recipient_keypair.ss58_address}")
-        if isinstance:
-            data_json = json.loads(data)
-        else:
-            data_json = data
-        if recipient_keypair.ss58_address in data_json:
-            decrypted_seed = decrypt_message(
-                data_json[recipient_keypair.ss58_address],
-                sender_public_key,
-                recipient_keypair,
-            ).decode("utf-8")
-            decrypted_acc = Account(decrypted_seed, crypto_type=KeypairType.ED25519)
-            decrypted_data = decrypt_message(
-                data_json["data"], sender_public_key, decrypted_acc.keypair
-            ).decode("utf-8")
-            return decrypted_data
-        else:
-            _LOGGER.error(f"Error in decrypt for devices: account is not in devices")
+        _LOGGER.debug(f"Start decrypt for device {recipient_keypair.address}")
+        data_json = json.loads(data) if isinstance(data, str) else data
+        if recipient_keypair.address not in data_json:
+            _LOGGER.error("Error in decrypt for devices: account is not in devices")
+            return None
+        decrypted_seed = decrypt_message(
+            data_json[recipient_keypair.address], sender_public_key, recipient_keypair
+        ).decode("utf-8")
+        data_keypair = Keypair.from_mnemonic(decrypted_seed)
+        return decrypt_message(data_json["data"], sender_public_key, data_keypair).decode("utf-8")
     except Exception as e:
         _LOGGER.error(f"Exception in decrypt for devices: {e}")
+
+
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def _b58encode(data: bytes) -> str:
+    n = int.from_bytes(data, "big")
+    out = ""
+    while n:
+        n, r = divmod(n, 58)
+        out = _B58[r] + out
+    return "1" * (len(data) - len(data.lstrip(b"\0"))) + out
+
+
+def _b58decode(text: str) -> bytes:
+    n = 0
+    for ch in text:
+        n = n * 58 + _B58.index(ch)
+    body = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return b"\0" * (len(text) - len(text.lstrip("1"))) + body
+
+
+def ipfs_32_bytes_to_qm_hash(string_32_bytes: str) -> str:
+    """0x + 32 bytes (a sha2-256 digest without its multihash prefix) to an IPFS Qm... hash."""
+    return _b58encode(b"\x12 " + bytes.fromhex(string_32_bytes.removeprefix("0x")))
+
+
+def ipfs_qm_hash_to_32_bytes(ipfs_qm: str) -> str:
+    """IPFS Qm... hash to 0x + the 32-byte digest, as Launch and DigitalTwin store it."""
+    return f"0x{_b58decode(ipfs_qm)[2:].hex()}"
+
+
+def web_3_auth(keypair: Keypair) -> tp.Tuple[str, str]:
+    """Basic-auth pair for a Web3-auth IPFS gateway: sub-<address> and a signature of it."""
+    return f"sub-{keypair.address}", f"0x{keypair.sign(keypair.address).hex()}"
 
 
 def generate_password(length: int = 10) -> str:
@@ -281,8 +295,7 @@ def verify_sign(signature: str, address: str) -> bool:
         if signature.startswith("0x"):
             signature = signature[2:]
         signature_bytes = bytes.fromhex(signature)
-        keypair = Keypair(ss58_address=address, crypto_type=KeypairType.ED25519)
-        return keypair.verify(address, signature_bytes)
+        return Keypair.from_address(address).verify(address, signature_bytes)
     except Exception as e:
         _LOGGER.error(f"Exception during signature verification: {e}")
 

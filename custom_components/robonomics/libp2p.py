@@ -11,6 +11,7 @@ from .const import (
     PEER_ID_LOCAL,
     LIBP2P_LISTEN_COMMANDS_PROTOCOL,
     LIBP2P_SEND_STATES_PROTOCOL,
+    LIBP2P_SEND_CHANGES_PROTOCOL,
     LIBP2P_LISTEN_TOKEN_REQUEST_PROTOCOL,
     LIBP2P_SEND_TOKEN_PROTOCOL,
     ROBONOMICS,
@@ -18,6 +19,7 @@ from .const import (
     LIBP2P_MULTIADDRESS,
     TELEMETRY_SENDER,
 )
+from .command_guard import CommandGuard, Rejected
 from .utils import verify_sign, create_notification
 from .manage_users import UserManager
 
@@ -28,12 +30,16 @@ _LOGGER = logging.getLogger(__name__)
 
 LIBP2P_LISTEN_FEEDBACK_PROTOCOL = "/feedback"
 
-NON_TRACKED_ERRORS = ["The operation was aborted", "protocol selection failed"]
+# Matched case-insensitively as substrings: the proxy reports e.g. "Protocol selection failed -
+# could not negotiate /update/delta" for every phone too old to take changes.
+NON_TRACKED_ERRORS = ["the operation was aborted", "protocol selection failed"]
 
 class LibP2P:
     def __init__(self, hass: HomeAssistant):
         self.hass: HomeAssistant = hass
         self.libp2p_proxy = Libp2pProxyAPI(LIBP2P_WS_SERVER, self._set_peer_id)
+        self._guard = CommandGuard()
+        self._resubscribing = False
 
     async def connect_to_websocket(self):
         # await self.libp2p_proxy.set_relay(LIBP2P_RELAY_ADDRESSES[0])
@@ -48,9 +54,25 @@ class LibP2P:
         )
 
     async def send_states_to_websocket(self, data: str):
+        # pyproxy stops listening for good when the proxy closes the socket cleanly (an add-on
+        # restart), while sends keep working on fresh sockets: the home looks alive but no
+        # command arrives. Telemetry runs every few seconds, so resubscribe here.
+        if not self.libp2p_proxy.ws_client.is_listening and not self._resubscribing:
+            _LOGGER.warning("libp2p proxy listener is down, subscribing again")
+            self._resubscribing = True
+            try:
+                await self.connect_to_websocket()
+            finally:
+                self._resubscribing = False
         if self.libp2p_proxy.is_connected():
             await self.libp2p_proxy.send_msg_to_libp2p(
                 data, LIBP2P_SEND_STATES_PROTOCOL, save_data=True
+            )
+
+    async def send_changes_to_websocket(self, data: str):
+        if self.libp2p_proxy.is_connected():
+            await self.libp2p_proxy.send_msg_to_libp2p(
+                data, LIBP2P_SEND_CHANGES_PROTOCOL, save_data=False
             )
 
     async def send_token_to_libp2p(self, data: tp.Dict[str, str]) -> None:
@@ -63,31 +85,18 @@ class LibP2P:
         await self.libp2p_proxy.unsubscribe_from_all_protocols()
 
     async def _run_command(self, received_data: tp.Union[str, dict]) -> None:
-        if isinstance(received_data, str):
-            try:
-                data = json.loads(received_data)
-            except Exception as e:
-                decrypted_data = self.hass.data[DOMAIN][ROBONOMICS].decrypt_message(
-                    received_data
-                )
-                data = json.loads(decrypted_data)
-        else:
-            data = received_data
-        if "sender" in data:
-            decrypted_data = self.hass.data[DOMAIN][ROBONOMICS].decrypt_message(
-                data["data"], data["sender"]
-            )
-            data = json.loads(decrypted_data)
-        message_entity_id = data["params"]["entity_id"]
-        params = data["params"].copy()
-        del params["entity_id"]
-        if params == {}:
-            params = None
+        robonomics = self.hass.data[DOMAIN][ROBONOMICS]
+        try:
+            message = json.loads(received_data) if isinstance(received_data, str) else received_data
+            command = self._guard.check(message, robonomics.devices_list, robonomics.decrypt_message)
+        except (Rejected, ValueError) as e:
+            _LOGGER.warning(f"Rejected libp2p command: {e}")
+            return
         await self.hass.services.async_call(
-            domain=data["platform"],
-            service=data["name"],
-            service_data=params,
-            target={"entity_id": message_entity_id},
+            domain=command.platform,
+            service=command.name,
+            service_data=command.params,
+            target={"entity_id": command.entity_id},
         )
 
     async def _send_token(self, data: tp.Union[str, dict]) -> None:
@@ -107,8 +116,13 @@ class LibP2P:
             )
 
     async def _handle_libp2p_errors(self, data: tp.Union[str, dict]) -> None:
-        # _LOGGER.debug(f"Libp2p feedback: {data}")
-        if data["feedback"] != "ok" and data["feedback"] not in NON_TRACKED_ERRORS:
+        # pyproxy awaits this callback inside its receive loop: an exception here drops the
+        # websocket and every message that arrives while it reconnects, /call included.
+        feedback = data.get("feedback") if isinstance(data, dict) else None
+        if feedback is None:
+            _LOGGER.debug(f"Libp2p feedback without a status: {data}")
+            return
+        if feedback != "ok" and not any(e in str(feedback).lower() for e in NON_TRACKED_ERRORS):
             if is_hassio(self.hass):
                 proxy_service = "add-on"
             else:
